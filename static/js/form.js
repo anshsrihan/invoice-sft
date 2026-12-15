@@ -38,11 +38,33 @@
       validateGstin(form.elements.seller_gstin, sellerState, true);
     }
     validateGstin(form.elements.buyer_gstin, buyerState, false);
+    if (sellerState.value) sellerState.classList.remove("invalid");
+    if (buyerState.value) buyerState.classList.remove("invalid");
+    if (placeOfSupply.value) placeOfSupply.classList.remove("invalid");
     submitButton.disabled = !form.checkValidity();
   }
 
   function syncPlaceOfSupply() {
-    if (!placeOfSupply.value && buyerState.value) placeOfSupply.value = buyerState.value;
+    if (buyerState.value && (!placeOfSupply.value || placeOfSupply.dataset.manualOverride !== "true")) {
+      placeOfSupply.value = buyerState.value;
+      window.updateInvoiceTotals?.();
+    }
+  }
+
+  function syncStateFromBuyerGstin() {
+    const gstinInput = form.elements.buyer_gstin;
+    if (!gstinInput) return;
+    const raw = gstinInput.value.trim().toUpperCase();
+    if (raw.length >= 2) {
+      const derivedState = bodyStates[raw.slice(0, 2)];
+      if (derivedState) {
+        buyerState.value = derivedState;
+        if (!placeOfSupply.value || placeOfSupply.dataset.manualOverride !== "true") {
+          placeOfSupply.value = derivedState;
+        }
+        window.updateInvoiceTotals?.();
+      }
+    }
   }
 
   function removeLine(button) {
@@ -76,10 +98,36 @@
     if (button) removeLine(button);
   });
 
+  placeOfSupply.addEventListener("change", () => {
+    placeOfSupply.dataset.manualOverride = placeOfSupply.value ? "true" : "";
+  });
+
+  if (form.elements.buyer_gstin) {
+    form.elements.buyer_gstin.addEventListener("input", () => {
+      syncStateFromBuyerGstin();
+      validateAll();
+    });
+  }
+
+  const submitWrap = document.querySelector("#generate-button-wrap");
+  if (submitWrap) {
+    submitWrap.addEventListener("click", () => {
+      if (!submitButton.disabled) return;
+      const missingStates = [sellerState, buyerState, placeOfSupply].filter((el) => el && !el.value);
+      missingStates.forEach((el) => el.classList.add("invalid"));
+      if (missingStates.length > 0) {
+        missingStates[0].focus();
+      } else {
+        form.reportValidity();
+      }
+    });
+  }
+
   form.addEventListener("input", validateAll);
   form.addEventListener("change", (event) => {
     if (event.target === buyerState) syncPlaceOfSupply();
     validateAll();
+    window.updateInvoiceTotals?.();
   });
   form.addEventListener("submit", (event) => {
     validateAll();
@@ -91,4 +139,5 @@
 
   syncPlaceOfSupply();
   validateAll();
+  window.updateInvoiceTotals?.();
 })();

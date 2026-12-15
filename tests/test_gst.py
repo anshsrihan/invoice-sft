@@ -28,3 +28,41 @@ def test_different_states_use_igst_only():
 def test_states_are_required():
     with pytest.raises(ValueError, match="place of supply"):
         resolve_tax_split("Maharashtra", "", 18, 100)
+
+
+def test_18_percent_on_100000_intra_and_inter():
+    intra = resolve_tax_split("Delhi", "Delhi", 18, 100000)
+    assert intra == {
+        "type": "intra",
+        "cgst": Decimal("9000.00"),
+        "sgst": Decimal("9000.00"),
+        "igst": Decimal("0.00"),
+    }
+
+    inter = resolve_tax_split("Delhi", "Maharashtra", 18, 100000)
+    assert inter == {
+        "type": "inter",
+        "cgst": Decimal("0.00"),
+        "sgst": Decimal("0.00"),
+        "igst": Decimal("18000.00"),
+    }
+
+
+def test_18_percent_on_odd_amount_rounds_per_component():
+    intra = resolve_tax_split("Delhi", "Delhi", 18, "100.33")
+    assert intra["cgst"] == Decimal("9.03")
+    assert intra["sgst"] == Decimal("9.03")
+    assert intra["igst"] == Decimal("0.00")
+
+    inter = resolve_tax_split("Delhi", "Maharashtra", 18, "100.33")
+    assert inter["igst"] == Decimal("18.06")
+
+
+def test_zero_percent_rate():
+    split = resolve_tax_split("Delhi", "Delhi", 0, "100000")
+    assert split == {
+        "type": "intra",
+        "cgst": Decimal("0.00"),
+        "sgst": Decimal("0.00"),
+        "igst": Decimal("0.00"),
+    }

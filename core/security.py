@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 from datetime import datetime, timezone
@@ -11,27 +12,43 @@ from urllib.parse import urlparse
 from flask_login import UserMixin
 
 
+def password_session_token(password_hash: str) -> str:
+    """Derive a short session-invalidation token from the user's password hash."""
+    return hashlib.sha256(password_hash.encode("utf-8")).hexdigest()[:16]
+
+
 class AuthUser(UserMixin):
     """Authenticated user loaded by Flask-Login."""
 
-    def __init__(self, user_id: int, email: str, created_at: str) -> None:
-        self.id = str(user_id)
+    def __init__(
+        self, user_id: int, email: str, created_at: str, session_token: str = ""
+    ) -> None:
         self.user_id = int(user_id)
         self.email = email
         self.created_at = created_at
+        self.session_token = session_token
+        self.id = f"{self.user_id}:{session_token}" if session_token else str(self.user_id)
 
 
 def load_user_by_id(connection: sqlite3.Connection, user_id: str | int) -> AuthUser | None:
+    raw = str(user_id)
+    if ":" in raw:
+        id_part, token = raw.split(":", 1)
+    else:
+        id_part, token = raw, ""
     try:
-        numeric_id = int(user_id)
+        numeric_id = int(id_part)
     except (TypeError, ValueError):
         return None
     row = connection.execute(
-        "SELECT id, email, created_at FROM users WHERE id = ?", (numeric_id,)
+        "SELECT id, email, password_hash, created_at FROM users WHERE id = ?", (numeric_id,)
     ).fetchone()
     if not row:
         return None
-    return AuthUser(row["id"], row["email"], row["created_at"])
+    expected_token = password_session_token(row["password_hash"])
+    if token and token != expected_token:
+        return None
+    return AuthUser(row["id"], row["email"], row["created_at"], expected_token)
 
 
 def is_safe_redirect_url(target: str | None) -> bool:
@@ -39,7 +56,13 @@ def is_safe_redirect_url(target: str | None) -> bool:
     if not target:
         return False
     parsed = urlparse(target)
-    return not parsed.scheme and not parsed.netloc and target.startswith("/") and not target.startswith("//")
+    return (
+        not parsed.scheme
+        and not parsed.netloc
+        and target.startswith("/")
+        and not target.startswith("//")
+        and not target.startswith("/\\")
+    )
 
 
 def get_user_workspace(connection: sqlite3.Connection, user_id: int) -> dict[str, Any] | None:

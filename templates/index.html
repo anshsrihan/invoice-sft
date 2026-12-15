@@ -129,19 +129,21 @@
 
   <section class="calculator-strip" aria-live="polite">
     <div class="tax-mode">
-      <span id="tax-mode-badge" class="tax-badge">Select states</span>
-      <span id="tax-mode-message" class="tax-mode-message">Tax treatment updates automatically.</span>
+      <span id="tax-mode-badge" class="tax-badge">Pending state</span>
+      <span id="tax-mode-message" class="tax-mode-message">Choose the buyer's state to calculate GST.</span>
     </div>
     <dl class="live-totals">
       <div><dt>Taxable</dt><dd id="taxable-total">₹0.00</dd></div>
-      <div><dt>CGST</dt><dd id="cgst-total">₹0.00</dd></div>
-      <div><dt>SGST</dt><dd id="sgst-total">₹0.00</dd></div>
-      <div><dt>IGST</dt><dd id="igst-total">₹0.00</dd></div>
-      <div class="total-highlight"><dt>Invoice total</dt><dd id="grand-total">₹0.00</dd></div>
+      <div><dt>CGST</dt><dd id="cgst-total">—</dd></div>
+      <div><dt>SGST</dt><dd id="sgst-total">—</dd></div>
+      <div><dt>IGST</dt><dd id="igst-total">—</dd></div>
+      <div class="total-highlight"><dt>Invoice total</dt><dd id="grand-total">Taxable + GST (pending state)</dd></div>
     </dl>
-    <button class="button button-primary" id="generate-button" type="submit">
-      <i data-lucide="file-down"></i><span>Generate PDF</span>
-    </button>
+    <span id="generate-button-wrap" style="display:inline-flex;">
+      <button class="button button-primary" id="generate-button" type="submit">
+        <i data-lucide="file-down"></i><span>Generate PDF</span>
+      </button>
+    </span>
   </section>
 </form>
 

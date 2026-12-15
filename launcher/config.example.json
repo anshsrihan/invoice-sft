@@ -1,0 +1,5 @@
+{
+  "project_dir": "/path/to/invoice-sft",
+  "python_executable": "/usr/bin/python3",
+  "port": 5001
+}

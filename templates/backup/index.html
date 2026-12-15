@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Backup & Restore · Invoice Studio{% endblock %}
+{% block content %}
+<section class="hero">
+  <div class="hero-copy">
+    <p class="eyebrow"><span class="eyebrow-dot"></span> Owner tools · Data safety</p>
+    <h1>Backup &amp; Restore</h1>
+    <p class="hero-subtitle">Daily automatic backups are stored in <code>{{ backup_dir }}</code> (keeping the last {{ keep_count }}). Restoring always saves a safety backup first.</p>
+  </div>
+  <div class="hero-visual" style="display:flex; gap:10px; flex-wrap:wrap;">
+    <form method="post" action="{{ url_for('backup.create_now') }}" style="display:inline;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="button button-primary">
+        <i data-lucide="database-backup"></i><span>Backup now</span>
+      </button>
+    </form>
+    {% if active_company %}
+    <a class="button" href="{{ url_for('backup.export_csv') }}">
+      <i data-lucide="file-spreadsheet"></i><span>Export CSV ({{ active_company.legal_name }})</span>
+    </a>
+    {% endif %}
+  </div>
+</section>
+
+{% if created %}
+<div class="success" role="status">
+  <i data-lucide="check-circle-2"></i>
+  <span>Backup created and verified: <strong>{{ created }}</strong></span>
+</div>
+{% endif %}
+
+{% if restored %}
+<div class="success" role="status">
+  <i data-lucide="check-circle-2"></i>
+  <span>Restored <strong>{{ restored }}</strong>.{% if safety %} Safety backup saved as <strong>{{ safety }}</strong>.{% endif %}</span>
+</div>
+{% endif %}
+
+{% if error %}
+<div class="error" role="alert">
+  <i data-lucide="alert-circle"></i>
+  <span>{{ error }}</span>
+</div>
+{% endif %}
+
+<section class="card">
+  {% if backups %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Backup</th>
+          <th>Date (UTC)</th>
+          <th>Type</th>
+          <th>Size</th>
+          <th>PDFs</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in backups %}
+        <tr>
+          <td class="mono">{{ b.name }}</td>
+          <td>{{ b.created_at }}</td>
+          <td>{{ b.reason }}</td>
+          <td class="mono">{{ b.size_label }}</td>
+          <td>{{ b.pdf_count }}</td>
+          <td>
+            <form method="post" action="{{ url_for('backup.restore', backup_name=b.name) }}"
+                  onsubmit="return confirm('Restore backup {{ b.name }}? A safety backup of your current data will be taken first and the app will restart.');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="button">
+                <i data-lucide="rotate-ccw"></i><span>Restore</span>
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>No backups found yet. Click <strong>Backup now</strong> to create your first verified backup.</p>
+  {% endif %}
+</section>
+{% endblock %}

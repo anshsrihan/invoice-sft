@@ -1,0 +1,21 @@
+.secret_key
+.env
+invoice_state.db*
+*.db
+*.db-wal
+*.db-shm
+backups/
+stored_pdfs/
+legacy/Sales quote.docx
+launcher/Invoice Studio.app/
+launcher/*.icns
+launcher/prefs.json
+launcher/applet.lock
+launcher/config.json
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+.venv/
+.DS_Store
+*.log

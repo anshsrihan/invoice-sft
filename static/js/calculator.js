@@ -13,8 +13,8 @@
   const write = (id, value) => { document.querySelector(id).textContent = money(value); };
 
   function taxMode() {
-    const seller = document.querySelector("#seller-state")?.value;
-    const place = document.querySelector("#place-of-supply")?.value;
+    const seller = (document.querySelector("#seller-state")?.value || "").trim().toLowerCase();
+    const place = (document.querySelector("#place-of-supply")?.value || "").trim().toLowerCase();
     if (!seller || !place) return null;
     return seller === place ? "intra" : "inter";
   }
@@ -22,18 +22,20 @@
   function updateTaxBadge(mode) {
     const badge = document.querySelector("#tax-mode-badge");
     const message = document.querySelector("#tax-mode-message");
+    const sellerName = (document.querySelector("#seller-state")?.value || "").trim();
+    const placeName = (document.querySelector("#place-of-supply")?.value || "").trim();
     badge.className = "tax-badge";
     if (mode === "intra") {
       badge.textContent = "CGST + SGST";
       badge.classList.add("intra");
-      message.textContent = "Intra-state supply";
+      message.textContent = `Intra-state (${sellerName} → ${placeName}): CGST + SGST`;
     } else if (mode === "inter") {
       badge.textContent = "IGST";
       badge.classList.add("inter");
-      message.textContent = "Inter-state supply";
+      message.textContent = `Inter-state (${sellerName} → ${placeName}): IGST`;
     } else {
-      badge.textContent = "Select states";
-      message.textContent = "Tax treatment will update automatically.";
+      badge.textContent = "Pending state";
+      message.textContent = "Choose the buyer's state to calculate GST.";
     }
   }
 
@@ -70,10 +72,17 @@
     sgst = roundMoney(sgst);
     igst = roundMoney(igst);
     write("#taxable-total", taxable);
-    write("#cgst-total", cgst);
-    write("#sgst-total", sgst);
-    write("#igst-total", igst);
-    write("#grand-total", taxable + cgst + sgst + igst);
+    if (mode === null) {
+      document.querySelector("#cgst-total").textContent = "—";
+      document.querySelector("#sgst-total").textContent = "—";
+      document.querySelector("#igst-total").textContent = "—";
+      document.querySelector("#grand-total").textContent = "Taxable + GST (pending state)";
+    } else {
+      write("#cgst-total", cgst);
+      write("#sgst-total", sgst);
+      write("#igst-total", igst);
+      write("#grand-total", taxable + cgst + sgst + igst);
+    }
     updateTaxBadge(mode);
   }
 

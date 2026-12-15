@@ -55,6 +55,11 @@
             <i data-lucide="sliders-horizontal"></i><span>Settings</span>
           </a>
           {% endif %}
+          {% if is_owner %}
+          <a class="nav-link {% if request.endpoint == 'backup.index' %}active{% endif %}" href="{{ url_for('backup.index') }}">
+            <i data-lucide="database-backup"></i><span>Backups</span>
+          </a>
+          {% endif %}
           <span class="nav-divider" aria-hidden="true"></span>
           <button type="button" id="theme-toggle" class="icon-btn" aria-label="Toggle theme">
             <i data-lucide="moon"></i>
@@ -63,6 +68,12 @@
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="logout-btn">
               <i data-lucide="log-out"></i><span>Logout</span>
+            </button>
+          </form>
+          <form method="post" action="{{ url_for('system_quit') }}" style="display:inline;" onsubmit="return confirm('Save a backup and quit Invoice Studio?');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="logout-btn" title="Save backup and quit server">
+              <i data-lucide="power"></i><span>Quit</span>
             </button>
           </form>
         {% else %}
@@ -75,6 +86,14 @@
     <main class="page-shell {% block main_class %}{% endblock %}">
       {% block content %}{% endblock %}
     </main>
+    <script>
+      (() => {
+        if (window.location.pathname === "/system/quit") return;
+        setInterval(() => {
+          fetch("/_heartbeat", { method: "GET", keepalive: true }).catch(() => {});
+        }, 60000);
+      })();
+    </script>
     {% block scripts %}{% endblock %}
   </body>
 </html>

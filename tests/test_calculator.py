@@ -41,3 +41,32 @@ def test_intra_state_invoice_has_cgst_and_sgst_per_line():
     assert invoice["sgst_total"] == Decimal("225.00")
     assert invoice["igst_total"] == Decimal("0.00")
     assert invoice["grand_total"] == Decimal("2950.00")
+
+
+def test_place_of_supply_overrides_buyer_state_for_gst():
+    # Seller in Delhi, buyer in Delhi, but place of supply is Maharashtra -> IGST
+    invoice = invoice_totals(
+        [{"description": "Goods", "hsn_sac": "8471", "quantity": "1", "unit_price": "100000", "gst_rate": "18"}],
+        seller_state="Delhi",
+        place_of_supply="Maharashtra",
+    )
+
+    assert invoice["tax_type"] == "inter"
+    assert invoice["cgst_total"] == Decimal("0.00")
+    assert invoice["sgst_total"] == Decimal("0.00")
+    assert invoice["igst_total"] == Decimal("18000.00")
+    assert invoice["grand_total"] == Decimal("118000.00")
+
+
+def test_zero_percent_rate_invoice_totals():
+    invoice = invoice_totals(
+        [{"description": "Exempt item", "hsn_sac": "0401", "quantity": "1", "unit_price": "100.33", "gst_rate": "0"}],
+        seller_state="Delhi",
+        place_of_supply="Delhi",
+    )
+
+    assert invoice["taxable_total"] == Decimal("100.33")
+    assert invoice["cgst_total"] == Decimal("0.00")
+    assert invoice["sgst_total"] == Decimal("0.00")
+    assert invoice["igst_total"] == Decimal("0.00")
+    assert invoice["grand_total"] == Decimal("100.33")

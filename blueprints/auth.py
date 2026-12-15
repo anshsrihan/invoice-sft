@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, abort, current_app, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from config import MIN_PASSWORD_LENGTH
-from core.security import AuthUser, is_safe_redirect_url, list_user_companies, record_audit_log
+from config import MIN_PASSWORD_LENGTH, REMEMBER_COOKIE_DAYS
+from core.security import (
+    AuthUser,
+    is_safe_redirect_url,
+    list_user_companies,
+    password_session_token,
+    record_audit_log,
+)
 from db.connection import db_session, get_connection
 
 
@@ -67,9 +73,10 @@ def register():
                 if existing:
                     errors["email"] = "An account with this email already exists."
                 else:
+                    pw_hash = generate_password_hash(password)
                     user_cur = conn.execute(
                         "INSERT INTO users(email, password_hash, created_at) VALUES (?, ?, ?)",
-                        (email, generate_password_hash(password), now_iso),
+                        (email, pw_hash, now_iso),
                     )
                     user_id = int(user_cur.lastrowid)
                     ws_cur = conn.execute(
@@ -91,7 +98,11 @@ def register():
                         entity_id=user_id,
                         details={"email": email},
                     )
-                    login_user(AuthUser(user_id, email, now_iso))
+                    login_user(
+                        AuthUser(user_id, email, now_iso, password_session_token(pw_hash)),
+                        remember=True,
+                        duration=timedelta(days=int(current_app.config.get("REMEMBER_COOKIE_DAYS", REMEMBER_COOKIE_DAYS))),
+                    )
                     return redirect(url_for("companies.new_company"))
 
     return render_template("auth/register.html", errors=errors, form=form_data), (400 if errors else 200)
@@ -127,8 +138,21 @@ def login():
             if not row or not check_password_hash(row["password_hash"], password):
                 errors["form"] = "Invalid email or password."
             else:
-                user = AuthUser(row["id"], row["email"], row["created_at"])
-                login_user(user)
+                remember_me = request.form.get("remember_me") in {"1", "true", "on", "yes"}
+                remember_days = int(
+                    current_app.config.get("REMEMBER_COOKIE_DAYS", REMEMBER_COOKIE_DAYS)
+                )
+                user = AuthUser(
+                    row["id"],
+                    row["email"],
+                    row["created_at"],
+                    password_session_token(row["password_hash"]),
+                )
+                login_user(
+                    user,
+                    remember=remember_me,
+                    duration=timedelta(days=remember_days) if remember_me else None,
+                )
                 companies = list_user_companies(conn, user.user_id)
                 if not companies:
                     return redirect(url_for("companies.new_company"))

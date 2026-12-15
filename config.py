@@ -7,14 +7,44 @@ business details.  The form keeps these values editable for each invoice.
 from __future__ import annotations
 
 import os
+import secrets
+from pathlib import Path
 
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATABASE_PATH = os.path.join(BASE_DIR, "invoice_state.db")
+SECRET_KEY_PATH = os.path.join(BASE_DIR, ".secret_key")
+BACKUP_DIR = os.getenv("INVOICE_BACKUP_DIR") or os.path.join(BASE_DIR, "backups")
+BACKUP_RETENTION_COUNT = max(1, int(os.getenv("INVOICE_BACKUP_KEEP", "30")))
+PDF_STORAGE_DIR = os.getenv("INVOICE_PDF_DIR") or os.path.join(BASE_DIR, "stored_pdfs")
+IDLE_TIMEOUT_SECONDS = int(os.getenv("INVOICE_IDLE_TIMEOUT", "0"))
+
+
+def get_or_create_secret_key(secret_path: str | Path = SECRET_KEY_PATH) -> str:
+    """Return env SECRET_KEY or load/generate a persistent local secret key."""
+    env_key = os.getenv("INVOICE_SECRET_KEY") or os.getenv("FLASK_SECRET_KEY")
+    if env_key:
+        return env_key
+
+    path = Path(secret_path)
+    if path.is_file():
+        existing = path.read_text(encoding="utf-8").strip()
+        if existing:
+            return existing
+
+    generated = secrets.token_hex(32)
+    path.write_text(generated, encoding="utf-8")
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+    return generated
+
 
 SECRET_KEY = os.getenv("INVOICE_SECRET_KEY") or os.getenv("FLASK_SECRET_KEY")
 ALLOW_REGISTRATION = os.getenv("INVOICE_ALLOW_REGISTRATION", "").strip().lower() in {"1", "true", "yes"}
 SESSION_COOKIE_SECURE = os.getenv("INVOICE_SECURE_COOKIES", "").strip().lower() in {"1", "true", "yes"}
+REMEMBER_COOKIE_DAYS = max(1, int(os.getenv("INVOICE_REMEMBER_DAYS", "60")))
 MIN_PASSWORD_LENGTH = 8
 MAX_INVOICE_NO_LENGTH = 16
 INVOICE_TEMPLATE_VERSION = "v1"
