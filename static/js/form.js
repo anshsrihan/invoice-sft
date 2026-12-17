@@ -41,7 +41,6 @@
     if (sellerState.value) sellerState.classList.remove("invalid");
     if (buyerState.value) buyerState.classList.remove("invalid");
     if (placeOfSupply.value) placeOfSupply.classList.remove("invalid");
-    submitButton.disabled = !form.checkValidity();
   }
 
   function syncPlaceOfSupply() {
@@ -133,7 +132,13 @@
     validateAll();
     if (!form.checkValidity()) {
       event.preventDefault();
-      form.reportValidity();
+      const missingStates = [sellerState, buyerState, placeOfSupply].filter((el) => el && !el.value);
+      missingStates.forEach((el) => el.classList.add("invalid"));
+      if (missingStates.length > 0) {
+        missingStates[0].focus();
+      } else {
+        form.reportValidity();
+      }
     }
   });
 

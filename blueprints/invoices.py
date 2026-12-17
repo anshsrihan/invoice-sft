@@ -12,7 +12,12 @@ from flask_login import current_user, login_required
 
 from config import GST_RATES, GST_STATES, STATE_TO_CODE
 from core.calculator import invoice_totals
-from core.numbering import cancel_company_invoice, issue_company_invoice, list_company_invoices
+from core.numbering import (
+    cancel_company_invoice,
+    get_company_invoice_for_pdf,
+    issue_company_invoice,
+    list_company_invoices,
+)
 from core.security import active_company_for_user, record_audit_log, resolve_company_access
 from core.validators import (
     normalize_gstin,
@@ -250,6 +255,34 @@ def history():
     finally:
         conn.close()
     return render_template("history.html", invoices=invoices)
+
+
+@invoices_bp.get("/invoices/<path:invoice_no>/download")
+@login_required
+def download(invoice_no: str):
+    db_path = current_app.config["DATABASE_PATH"]
+    company = _get_active_company(db_path)
+    if not company:
+        return redirect(url_for("companies.new_company"))
+
+    conn = get_connection(db_path)
+    try:
+        invoice_context = get_company_invoice_for_pdf(conn, company=company, invoice_no=invoice_no)
+    finally:
+        conn.close()
+
+    if not invoice_context:
+        return "Invoice not found", 404
+
+    pdf_bytes = render_invoice_pdf(invoice_context)
+    filename = invoice_no.replace("/", "-") + ".pdf"
+    return send_file(
+        BytesIO(pdf_bytes),
+        mimetype="application/pdf",
+        as_attachment=True,
+        download_name=filename,
+        max_age=0,
+    )
 
 
 @invoices_bp.post("/invoices/<path:invoice_no>/cancel")

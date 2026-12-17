@@ -189,3 +189,20 @@ def test_single_legacy_invoice_continues_at_0002(tmp_path):
     )
     assert pdf_res.status_code == 200
     assert "INV-26-27-0002.pdf" in pdf_res.headers.get("Content-Disposition", "")
+
+    history_html = client.get("/history").get_data(as_text=True)
+    assert "/invoices/INV/26-27/0001/download" in history_html
+    assert "/invoices/INV/26-27/0002/download" in history_html
+
+    dl_legacy = client.get("/invoices/INV/26-27/0001/download")
+    assert dl_legacy.status_code == 200
+    assert dl_legacy.content_type == "application/pdf"
+    assert dl_legacy.data.startswith(b"%PDF-")
+
+    dl_new = client.get("/invoices/INV/26-27/0002/download")
+    assert dl_new.status_code == 200
+    assert dl_new.content_type == "application/pdf"
+    assert dl_new.data.startswith(b"%PDF-")
+
+    dl_missing = client.get("/invoices/INV/26-27/9999/download")
+    assert dl_missing.status_code == 404

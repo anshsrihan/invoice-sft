@@ -254,16 +254,17 @@ def spawn_server_process(project_dir: Path, python_exe: str, port: int) -> subpr
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     env = build_runtime_env()
     env["PORT"] = str(port)
+    env["PYTHONUNBUFFERED"] = "1"
     env.pop("FLASK_DEBUG", None)
-    server_log = open(SERVER_LOG_FILE, "a", encoding="utf-8")
-    return subprocess.Popen(
-        [python_exe, "app.py"],
-        cwd=str(project_dir),
-        env=env,
-        stdout=server_log,
-        stderr=server_log,
-        start_new_session=True,
-    )
+    with open(SERVER_LOG_FILE, "a", encoding="utf-8") as server_log:
+        return subprocess.Popen(
+            [python_exe, "-u", "app.py"],
+            cwd=str(project_dir),
+            env=env,
+            stdout=server_log,
+            stderr=server_log,
+            start_new_session=True,
+        )
 
 
 def get_company_name(project_dir: Path) -> str:
@@ -354,7 +355,7 @@ class AppletController:
         is_port_open_fn: Callable[[str, int], bool] = is_port_open,
         preflight_fn: Callable[[Path, str], None] | None = None,
         spawn_fn: Callable[[Path, str, int], Any] = spawn_server_process,
-        startup_timeout: float = 20.0,
+        startup_timeout: float = 90.0,
         poll_interval: float = 0.5,
     ) -> None:
         self.config_path = config_path

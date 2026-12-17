@@ -10,7 +10,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any, Iterator
 
-from config import DATABASE_PATH, MAX_INVOICE_NO_LENGTH
+from config import DATABASE_PATH, MAX_INVOICE_NO_LENGTH, STATE_TO_CODE
 
 
 SCHEMA = """
@@ -337,3 +337,114 @@ def cancel_company_invoice(
         """,
         (now_iso, cleaned_reason, now_iso, int(row["id"]), int(company_id)),
     )
+
+
+def _paise_to_decimal(paise: int | None) -> Decimal:
+    return (Decimal(int(paise or 0)) / Decimal("100")).quantize(Decimal("0.01"))
+
+
+def get_company_invoice_for_pdf(
+    connection: sqlite3.Connection,
+    *,
+    company: dict[str, Any],
+    invoice_no: str,
+) -> dict[str, Any] | None:
+    """Load an issued/cancelled invoice and format it for ``render_invoice_pdf``."""
+    row = connection.execute(
+        """
+        SELECT id, invoice_no, invoice_date, customer_name, place_of_supply,
+               seller_snapshot, buyer_snapshot, taxable_total_paise,
+               cgst_total_paise, sgst_total_paise, igst_total_paise, grand_total_paise
+        FROM invoices
+        WHERE company_id = ? AND invoice_no = ? AND doc_status != 'draft'
+        """,
+        (int(company["id"]), invoice_no),
+    ).fetchone()
+    if not row:
+        return None
+
+    seller_raw = json.loads(row["seller_snapshot"]) if row["seller_snapshot"] else {}
+    buyer_raw = json.loads(row["buyer_snapshot"]) if row["buyer_snapshot"] else {}
+
+    seller_state = str(seller_raw.get("state") or company.get("state") or "")
+    place_of_supply = str(row["place_of_supply"] or seller_state)
+    buyer_state = str(buyer_raw.get("state") or place_of_supply)
+
+    item_rows = connection.execute(
+        """
+        SELECT description, hsn_sac, quantity, unit_price, taxable_value_paise,
+               gst_rate, cgst_paise, sgst_paise, igst_paise, total_paise
+        FROM invoice_items
+        WHERE invoice_id = ?
+        ORDER BY line_order ASC
+        """,
+        (int(row["id"]),),
+    ).fetchall()
+
+    items: list[dict[str, Any]] = []
+    for item in item_rows:
+        items.append(
+            {
+                "description": item["description"],
+                "hsn_sac": item["hsn_sac"],
+                "quantity": Decimal(str(item["quantity"])),
+                "unit_price": Decimal(str(item["unit_price"])),
+                "taxable_value": _paise_to_decimal(item["taxable_value_paise"]),
+                "rate_pct": Decimal(str(item["gst_rate"])),
+                "cgst": _paise_to_decimal(item["cgst_paise"]),
+                "sgst": _paise_to_decimal(item["sgst_paise"]),
+                "igst": _paise_to_decimal(item["igst_paise"]),
+                "total": _paise_to_decimal(item["total_paise"]),
+            }
+        )
+
+    grand_total = _paise_to_decimal(row["grand_total_paise"])
+    if not items:
+        taxable_fallback = _paise_to_decimal(row["taxable_total_paise"]) or grand_total
+        items.append(
+            {
+                "description": f"Invoice {row['invoice_no']} (legacy import)",
+                "hsn_sac": "-",
+                "quantity": Decimal("1"),
+                "unit_price": taxable_fallback,
+                "taxable_value": taxable_fallback,
+                "rate_pct": Decimal("0"),
+                "cgst": Decimal("0.00"),
+                "sgst": Decimal("0.00"),
+                "igst": Decimal("0.00"),
+                "total": grand_total,
+            }
+        )
+
+    tax_type = "intra" if seller_state.strip().casefold() == place_of_supply.strip().casefold() else "inter"
+    return {
+        "invoice_no": row["invoice_no"],
+        "invoice_date": date.fromisoformat(row["invoice_date"]).strftime("%d %b %Y"),
+        "seller": {
+            "name": str(seller_raw.get("legal_name") or company.get("legal_name") or ""),
+            "address": str(seller_raw.get("address") or company.get("address") or ""),
+            "state": seller_state,
+            "state_code": str(seller_raw.get("state_code") or STATE_TO_CODE.get(seller_state, "")),
+            "gstin": str(seller_raw.get("gstin") or company.get("gstin") or ""),
+            "phone": str(seller_raw.get("phone") or company.get("phone") or ""),
+            "email": str(seller_raw.get("email") or company.get("email") or ""),
+        },
+        "buyer": {
+            "name": str(buyer_raw.get("name") or row["customer_name"] or ""),
+            "address": str(buyer_raw.get("address") or ""),
+            "state": buyer_state,
+            "state_code": str(buyer_raw.get("state_code") or STATE_TO_CODE.get(buyer_state, "")),
+            "gstin": str(buyer_raw.get("gstin") or ""),
+        },
+        "place_of_supply": place_of_supply,
+        "place_of_supply_code": STATE_TO_CODE.get(place_of_supply, ""),
+        "totals": {
+            "tax_type": tax_type,
+            "items": items,
+            "taxable_total": _paise_to_decimal(row["taxable_total_paise"]) or grand_total,
+            "cgst_total": _paise_to_decimal(row["cgst_total_paise"]),
+            "sgst_total": _paise_to_decimal(row["sgst_total_paise"]),
+            "igst_total": _paise_to_decimal(row["igst_total_paise"]),
+            "grand_total": grand_total,
+        },
+    }

@@ -78,14 +78,13 @@
           <td><strong>{{ invoice.customer_name }}</strong></td>
           <td class="mono" style="text-align:right;font-weight:600;">₹{{ '%.2f'|format(invoice.grand_total) }}</td>
           <td><span class="status status-{{ invoice.status }}">{{ invoice.status }}</span></td>
-          <td style="text-align:right;">
+          <td style="text-align:right;white-space:nowrap;">
+            <a class="button button-secondary" style="padding:5px 10px;font-size:12px;" href="{{ url_for('invoices.download', invoice_no=invoice.invoice_no) }}">Download</a>
             {% if invoice.status == 'issued' %}
             <form method="post" action="{{ url_for('invoices.cancel', invoice_no=invoice.invoice_no) }}" style="display:inline;" onsubmit="return confirm('Mark {{ invoice.invoice_no }} as cancelled? This cannot be undone.');">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button class="button-danger-ghost" type="submit">Cancel</button>
             </form>
-            {% else %}
-            <span style="color: var(--muted);">—</span>
             {% endif %}
           </td>
         </tr>

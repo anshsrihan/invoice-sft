@@ -136,10 +136,13 @@ def _run_production_server(port: int) -> None:
     pdf_dir = app.config["PDF_STORAGE_DIR"]
     keep = int(app.config["BACKUP_RETENTION_COUNT"])
 
-    try:
-        run_daily_backup_if_needed(db_path, backup_dir, pdf_dir=pdf_dir, keep=keep)
-    except Exception as exc:
-        print(f"Daily backup warning: {exc}", file=sys.stderr)
+    def _run_daily_backup_async() -> None:
+        try:
+            run_daily_backup_if_needed(db_path, backup_dir, pdf_dir=pdf_dir, keep=keep)
+        except Exception as exc:
+            print(f"Daily backup warning: {exc}", file=sys.stderr)
+
+    threading.Thread(target=_run_daily_backup_async, daemon=True).start()
 
     last_activity = [time.monotonic()]
     quit_backup_done = threading.Event()
